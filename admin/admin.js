@@ -830,7 +830,7 @@ async function handleExport(format) {
   const endDate = document.getElementById("exportEnd").value;
 
   if (email === "ALL") {
-    showAlert("exportAlert", "Single PDF/CSV export requires a specific employee. Select an employee or use the ZIP export.", "danger");
+    showAlert("exportAlert", "Single PDF/Word/CSV export requires a specific employee. Select an employee or use the batch ZIP export.", "danger");
     return;
   }
 
@@ -862,7 +862,7 @@ async function handleExport(format) {
   }
 }
 
-async function requestZipExport() {
+async function requestZipExport(format = 'pdf') {
   hideAlert("exportAlert");
   const email = document.getElementById("exportEmail").value;
   const startDate = document.getElementById("exportStart").value;
@@ -878,15 +878,17 @@ async function requestZipExport() {
     return;
   }
 
-  showLoader(true, "Compiling multi-employee SADV timesheet ZIP archive...");
+  const isWord = (format === 'word' || format === 'doc');
+  const typeLabel = isWord ? "Word documents (.DOC)" : "PDFs";
+  showLoader(true, `Compiling multi-employee SADV timesheet ${typeLabel} ZIP archive...`);
 
   try {
-    const res = await callApi("generateTimesheetsZip", { email, startDate, endDate });
+    const res = await callApi("generateTimesheetsZip", { email, startDate, endDate, format });
     showLoader(false);
 
     if (res.status === "success") {
       triggerNativeDownload(res.base64, res.mimeType, res.filename);
-      showAlert("exportAlert", "ZIP Archive downloaded successfully!", "success");
+      showAlert("exportAlert", `Bulk ${isWord ? "Word" : "PDF"} ZIP Archive downloaded successfully!`, "success");
     } else {
       showAlert("exportAlert", res.message || "ZIP generation failed.", "danger");
     }

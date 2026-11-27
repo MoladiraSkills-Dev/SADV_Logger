@@ -376,11 +376,17 @@
           <button type="button" onclick="handleExport('pdf')" class="btn btn-primary" id="btnExportPdf">
             📄 Export Timesheet (PDF)
           </button>
+          <button type="button" onclick="handleExport('word')" class="btn btn-secondary" id="btnExportWord" style="background: #2b579a; color: #fff; border-color: #2b579a;">
+            📝 Export Timesheet (Word)
+          </button>
           <button type="button" onclick="handleExport('csv')" class="btn btn-secondary" id="btnExportCsv">
             📊 Export Timesheet (CSV)
           </button>
-          <button type="button" onclick="requestZipExport()" class="btn btn-pink" id="btnExportZip">
-            📦 Export Multi-Staff Archive (.ZIP)
+          <button type="button" onclick="requestZipExport('pdf')" class="btn btn-pink" id="btnExportZip">
+            📦 Bulk PDF Archive (.ZIP)
+          </button>
+          <button type="button" onclick="requestZipExport('word')" class="btn btn-pink" id="btnExportWordZip" style="background: #185a9d; color: #fff; border-color: #185a9d;">
+            📚 Bulk Word Archive (.ZIP)
           </button>
         </div>
       </form>
