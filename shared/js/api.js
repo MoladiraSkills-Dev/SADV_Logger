@@ -111,6 +111,9 @@ const google = {
               case "generateTimesheetsZip":
                 apiArgs = { email: args[0], startDate: args[1], endDate: args[2], format: args[3] || 'pdf' };
                 break;
+              case "exportLeaveRequestDocument":
+                apiArgs = { reqId: args[0], format: args[1] || 'pdf' };
+                break;
               default:
                 apiArgs = typeof args[0] === "object" ? args[0] : { args };
                 break;

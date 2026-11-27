@@ -665,12 +665,20 @@ function renderLeaveRequestsTable(requests) {
     if (req.status === "Approved") badgeClass = "badge-success";
     if (req.status === "Rejected") badgeClass = "badge-danger";
 
-    const actions = req.status === "Pending" ? `
-      <div style="display: flex; justify-content: flex-end; gap: 0.4rem;">
-        <button onclick="handleLeaveAction('${req.reqId}', 'Approved')" class="btn btn-primary btn-sm">Approve</button>
-        <button onclick="handleLeaveAction('${req.reqId}', 'Rejected')" class="btn btn-outline-danger btn-sm">Reject</button>
+    const actions = `
+      <div style="display: flex; justify-content: flex-end; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+        ${req.status === "Pending" ? `
+          <button onclick="handleLeaveAction('${req.reqId}', 'Approved')" class="btn btn-primary btn-sm" title="Approve Request">Approve</button>
+          <button onclick="handleLeaveAction('${req.reqId}', 'Rejected')" class="btn btn-outline-danger btn-sm" title="Reject Request">Reject</button>
+        ` : `<span class="text-muted" style="font-size: 0.8rem; font-style: italic; margin-right: 0.25rem;">${req.status}</span>`}
+        <button onclick="downloadLeaveDocument('${req.reqId}', 'pdf')" class="btn btn-secondary btn-sm" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" title="Download Signed Leave Form (PDF)">
+          📄 PDF
+        </button>
+        <button onclick="downloadLeaveDocument('${req.reqId}', 'word')" class="btn btn-secondary btn-sm" style="padding: 0.25rem 0.5rem; font-size: 0.75rem; background: #2b579a; color: #fff; border-color: #2b579a;" title="Download Editable Leave Form (Word)">
+          📝 Word
+        </button>
       </div>
-    ` : `<span class="text-muted" style="font-size: 0.8rem; font-style: italic;">Resolved</span>`;
+    `;
 
     return `
       <tr>
@@ -706,6 +714,26 @@ async function handleLeaveAction(reqId, newStatus) {
   } catch (err) {
     showLoader(false);
     alert("Connection Error: " + err.message);
+  }
+}
+
+async function downloadLeaveDocument(reqId, format = 'pdf') {
+  const isWord = (format === 'word' || format === 'doc');
+  const typeLabel = isWord ? "Word Document (.DOC)" : "PDF Document";
+  showLoader(true, `Generating official MolaDira leave request ${typeLabel}...`);
+
+  try {
+    const res = await callApi("exportLeaveRequestDocument", { reqId, format });
+    showLoader(false);
+
+    if (res.status === "success") {
+      triggerNativeDownload(res.base64, res.mimeType, res.filename);
+    } else {
+      alert("Leave document export failed: " + (res.message || "Unknown error"));
+    }
+  } catch (err) {
+    showLoader(false);
+    alert("Connection Error exporting leave document: " + err.message);
   }
 }
 
