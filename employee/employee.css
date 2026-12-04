@@ -182,3 +182,63 @@
   margin-right: 0.35rem;
   animation: pulsePing 2s infinite;
 }
+
+.leave-request-btn {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  position: relative;
+}
+
+.leave-status-card {
+  background: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  padding: 0.75rem 0.95rem;
+  margin-bottom: 1.15rem;
+  text-align: left;
+  animation: fadeIn 0.25s ease;
+}
+
+.leave-status-card.leave-tone-pending {
+  border-left-color: var(--color-warning);
+  background: #fffdf5;
+}
+
+.leave-status-card.leave-tone-approved {
+  border-left-color: var(--color-success);
+  background: #f4fdf9;
+}
+
+.leave-status-card.leave-tone-declined {
+  border-left-color: var(--color-danger);
+  background: #fff7f7;
+}
+
+.leave-status-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.3rem;
+}
+
+.leave-status-type {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.leave-status-dates {
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}

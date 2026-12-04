@@ -10,6 +10,54 @@ const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzBiWo7
 
 const SESSION_STORAGE_KEY = "sadv_logger_session";
 
+const backendMethods = [
+  "registerUser",
+  "loginUser",
+  "getTodayShiftStatus",
+  "processActivityLog",
+  "getAdminDashboardData",
+  "getLoginStats",
+  "adminUpdateDailySummary",
+  "adminDeleteDailySummary",
+  "adminUpdateUser",
+  "submitLeaveRequest",
+  "adminUpdateLeaveStatus",
+  "exportTimesheetData",
+  "generateTimesheetsZip",
+  "exportLeaveRequestDocument",
+  "exportClockInReport",
+  "extractExistingLogsToDailySummaries",
+  "resetMorningFloorClockInTimes",
+  "resetClockOutFloorTimes"
+];
+
+/**
+ * Shared client-side helper matching backend calculateFloorClockInTime:
+ * - At or before 08:00 AM -> "08:00"
+ * - Past 08:00 AM -> actual clock-in time as "HH:mm" (seconds removed)
+ */
+function calculateFloorClockInTime(timeStr) {
+  if (!timeStr || timeStr === "--" || timeStr === "N/A") return "--";
+  const cleanStr = String(timeStr).trim().toUpperCase();
+  const isPM = cleanStr.includes("PM");
+  const isAM = cleanStr.includes("AM");
+  const matches = cleanStr.match(/\d+/g);
+  if (!matches || matches.length < 2) return String(timeStr).trim();
+
+  let hours = parseInt(matches[0], 10);
+  const minutes = parseInt(matches[1], 10);
+  const seconds = matches.length >= 3 ? parseInt(matches[2], 10) : 0;
+  if (isNaN(hours) || isNaN(minutes)) return String(timeStr).trim();
+  if (isPM && hours < 12) hours += 12;
+  if (isAM && hours === 12) hours = 0;
+
+  const totalMins = (hours * 60) + minutes + (seconds / 60);
+  if (totalMins <= 480) {
+    return "08:00";
+  }
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
 /**
  * Core Asynchronous Fetch Client
  * Uses POST + application/x-www-form-urlencoded with URLSearchParams('payload')
@@ -114,6 +162,14 @@ const google = {
               case "exportLeaveRequestDocument":
                 apiArgs = { reqId: args[0], format: args[1] || 'pdf' };
                 break;
+              case "exportClockInReport":
+                apiArgs = { email: args[0], startDate: args[1], endDate: args[2], sortBy: args[3] || 'name_asc', format: args[4] || 'pdf' };
+                break;
+              case "resetMorningFloorClockInTimes":
+              case "resetClockOutFloorTimes":
+              case "extractExistingLogsToDailySummaries":
+                apiArgs = {};
+                break;
               default:
                 apiArgs = typeof args[0] === "object" ? args[0] : { args };
                 break;
@@ -141,11 +197,12 @@ const google = {
    SESSION & AUTH STORAGE HELPERS
    ========================================================================== */
 
-function saveSession(user, accountType, todayShift = null) {
+function saveSession(user, accountType, todayShift = null, latestLeave = null) {
   const sessionData = {
     user: user,
     accountType: accountType,
     todayShift: todayShift,
+    latestLeave: latestLeave,
     loginTimestamp: new Date().toISOString()
   };
   sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionData));
@@ -155,6 +212,14 @@ function updateSessionShift(todayShift) {
   const session = getSession();
   if (session) {
     session.todayShift = todayShift;
+    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  }
+}
+
+function updateSessionLatestLeave(latestLeave) {
+  const session = getSession();
+  if (session) {
+    session.latestLeave = latestLeave || null;
     sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
   }
 }

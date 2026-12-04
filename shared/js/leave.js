@@ -67,10 +67,20 @@ async function handleLeaveSubmit(e, onSuccessCallback) {
     showLoader(false);
 
     if (res.status === "success") {
+      const submittedLeave = res.latestLeave || {
+        type: leaveType,
+        startDate: startDate,
+        endDate: endDate,
+        status: "Pending",
+        submittedDate: new Date().toISOString().split("T")[0]
+      };
+      if (typeof updateSessionLatestLeave === "function") {
+        updateSessionLatestLeave(submittedLeave);
+      }
       closeLeaveModal();
       alert(`Success: ${res.message}`);
       if (typeof onSuccessCallback === "function") {
-        onSuccessCallback();
+        onSuccessCallback(submittedLeave);
       }
     } else {
       showAlert("leaveAlert", res.message || "Failed to submit leave request.", "danger");

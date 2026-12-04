@@ -19,9 +19,12 @@ document.addEventListener("DOMContentLoaded", () => {
   if (empNameEl) empNameEl.innerText = `${currentSession.user.firstName} ${currentSession.user.lastName}`;
   if (empEmailEl) empEmailEl.innerText = currentSession.user.email;
 
-  // Restore cached shift status if available
+  // Restore cached shift & latest leave status if available
   if (currentSession.todayShift) {
     updateEmployeeShiftUI(currentSession.todayShift);
+  }
+  if (currentSession.latestLeave) {
+    updateEmployeeLeaveBadge(currentSession.latestLeave);
   }
 
   // Fetch real-time shift status from backend
@@ -40,27 +43,76 @@ async function fetchTodayShiftStatus() {
     if (res && res.status === "success" && res.todayShift) {
       updateEmployeeShiftUI(res.todayShift);
       updateSessionShift(res.todayShift);
-      updateEmployeeLeaveBadge(res.pendingLeaveCount, res.activeLeave);
+      const latestLeave = res.latestLeave || null;
+      updateSessionLatestLeave(latestLeave);
+      updateEmployeeLeaveBadge(latestLeave);
     }
   } catch (err) {
     console.warn("Could not retrieve real-time shift status:", err);
   }
 }
 
-function updateEmployeeLeaveBadge(pendingCount, activeLeave) {
-  const badge = document.getElementById("employeeLeaveBadge");
-  if (!badge) return;
+function onEmployeeLeaveSubmitted(submittedLeave) {
+  if (submittedLeave) {
+    updateEmployeeLeaveBadge(submittedLeave);
+  }
+  fetchTodayShiftStatus();
+}
 
-  if (activeLeave) {
-    badge.innerText = `● On ${activeLeave}`;
-    badge.className = "badge badge-info";
+function updateEmployeeLeaveBadge(latestLeave) {
+  const badge = document.getElementById("employeeLeaveBadge");
+  const card = document.getElementById("employeeLeaveStatusCard");
+  const cardType = document.getElementById("empLeaveCardType");
+  const cardStatus = document.getElementById("empLeaveCardStatus");
+  const cardDates = document.getElementById("empLeaveCardDates");
+
+  if (!latestLeave || !latestLeave.status) {
+    if (badge) badge.classList.add("hidden");
+    if (card) card.classList.add("hidden");
+    return;
+  }
+
+  const rawStatus = String(latestLeave.status).trim().toLowerCase();
+  let label = "Application Pending";
+  let badgeClass = "badge badge-warning";
+  let cardTone = "leave-tone-pending";
+
+  if (rawStatus === "approved") {
+    label = "Leave Approved";
+    badgeClass = "badge badge-success";
+    cardTone = "leave-tone-approved";
+  } else if (rawStatus === "rejected" || rawStatus === "declined") {
+    label = "Application Declined";
+    badgeClass = "badge badge-danger";
+    cardTone = "leave-tone-declined";
+  }
+
+  if (badge) {
+    badge.innerText = label;
+    badge.className = badgeClass;
+    badge.style.fontSize = "0.72rem";
+    badge.style.padding = "0.22rem 0.6rem";
+    badge.style.borderRadius = "999px";
     badge.classList.remove("hidden");
-  } else if (pendingCount && pendingCount > 0) {
-    badge.innerText = `${pendingCount} Pending`;
-    badge.className = "badge badge-warning";
-    badge.classList.remove("hidden");
-  } else {
-    badge.classList.add("hidden");
+  }
+
+  if (card) {
+    card.className = `leave-status-card ${cardTone}`;
+    if (cardType) {
+      const typeLabel = latestLeave.type || "Leave";
+      cardType.innerText = typeLabel.toLowerCase().includes("leave") ? typeLabel : `${typeLabel} Leave`;
+    }
+    if (cardStatus) {
+      cardStatus.innerText = label;
+      cardStatus.className = badgeClass;
+    }
+    if (cardDates) {
+      const rangeStr = latestLeave.startDate === latestLeave.endDate
+        ? (latestLeave.startDate || "--")
+        : `${latestLeave.startDate || "--"} → ${latestLeave.endDate || "--"}`;
+      cardDates.innerText = `Dates: ${rangeStr}`;
+    }
+    card.classList.remove("hidden");
   }
 }
 
@@ -97,15 +149,18 @@ function updateEmployeeShiftUI(shift) {
       outBadge.innerText = "✓ Completed";
     }
   } else if (hasIn) {
+    const displayInTime = calculateFloorClockInTime(shift.clockIn) !== "--"
+      ? calculateFloorClockInTime(shift.clockIn)
+      : (shift.floorIn && shift.floorIn !== "--" ? shift.floorIn : shift.clockIn);
+
     btnIn.disabled = true;
-    btnIn.title = `Already clocked in at ${shift.clockIn}`;
+    btnIn.title = `Already clocked in at ${shift.clockIn} (Floor: ${displayInTime})`;
     if (inSub) {
-      const displayInTime = shift.floorIn && shift.floorIn !== "--" ? shift.floorIn : shift.clockIn;
       inSub.innerText = `Active shift since ${displayInTime}`;
     }
     if (inBadge) {
       inBadge.classList.remove("hidden");
-      inBadge.innerText = "✓ Clocked In";
+      inBadge.innerText = `✓ Logged ${shift.clockIn || displayInTime}`;
     }
 
     btnOut.disabled = false;
@@ -202,21 +257,7 @@ function triggerClockAction(actionType) {
 
           if (actionType === "Clock In") {
             const rawTime = res.time || "";
-            let floorInTime = "--";
-            if (rawTime) {
-              const parts = rawTime.split(":");
-              if (parts.length >= 2) {
-                const hr = parseInt(parts[0], 10);
-                const min = parseInt(parts[1], 10);
-                if (hr < 8) {
-                  floorInTime = "08:00";
-                } else {
-                  floorInTime = `${String(hr).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
-                }
-              } else {
-                floorInTime = rawTime.substring(0, 5);
-              }
-            }
+            const floorInTime = res.floorIn || calculateFloorClockInTime(rawTime);
             const newShift = {
               date: res.date,
               clockIn: res.time,

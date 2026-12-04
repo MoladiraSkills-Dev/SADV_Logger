@@ -65,8 +65,10 @@
       <div
         style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem;">
         <button type="button" id="btnAdminClockIn" class="btn btn-primary"
-          onclick="triggerAdminClockAction('Clock In')">
-          ⏱️ Clock In (Exact Floor)
+          onclick="triggerAdminClockAction('Clock In')"
+          style="display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; flex-wrap: wrap;">
+          <span>⏱️ Clock In (08:00 Floor)</span>
+          <span id="adminClockInBadge" class="admin-logged-badge hidden"></span>
         </button>
         <button type="button" id="btnAdminClockOut" class="btn btn-pink" onclick="triggerAdminClockAction('Clock Out')"
           disabled title="You must clock in before you can clock out">
@@ -95,10 +97,9 @@
         Monthly Summaries
       </button>
       <button type="button" id="btn-leaveTab" class="tab-btn" onclick="switchAdminTab('leaveTab')"
-        style="display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;">
+        style="display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;">
         <span>Leave Applications</span>
-        <span id="adminLeaveBadge" class="badge badge-warning hidden"
-          style="font-size: 0.7rem; padding: 0.15rem 0.45rem; border-radius: 999px;">0</span>
+        <span id="adminLeaveBadge" class="notif-badge-circle hidden" aria-label="Pending leave applications">0</span>
       </button>
       <button type="button" id="btn-usersTab" class="tab-btn" onclick="switchAdminTab('usersTab')">
         Staff Directory
@@ -289,9 +290,12 @@
          ==================================================================== -->
     <section id="content-leaveTab" class="card hidden" style="padding: 0; overflow: hidden;">
       <div class="table-toolbar">
-        <h2 style="font-size: 1rem; font-weight: 800; color: var(--text-primary); margin: 0;">
-          Staff Leave Applications &amp; Decisions
-        </h2>
+        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+          <h2 style="font-size: 1rem; font-weight: 800; color: var(--text-primary); margin: 0;">
+            Employee Leave Applications &amp; Decisions
+          </h2>
+          <span id="adminLeaveHeaderBadge" class="badge badge-success">All Reviewed</span>
+        </div>
       </div>
 
       <div class="table-container" style="border: none; border-radius: 0;">
@@ -353,20 +357,20 @@
         </p>
       </div>
 
-      <form onsubmit="return false;" style="max-width: 800px;">
+      <form onsubmit="return false;" style="max-width: 900px;">
         <div
           style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
           <div class="form-group">
-            <label class="form-label" for="exportEmail">Select Staff Member</label>
-            <select id="exportEmail" class="form-control" required></select>
+            <label class="form-label" for="exportEmail">Select Employee</label>
+            <select id="exportEmail" class="form-control" onchange="renderClockInReportPreview()" required></select>
           </div>
           <div class="form-group">
             <label class="form-label" for="exportStart">Start Date</label>
-            <input type="date" id="exportStart" class="form-control" required>
+            <input type="date" id="exportStart" class="form-control" onchange="renderClockInReportPreview()" required>
           </div>
           <div class="form-group">
             <label class="form-label" for="exportEnd">End Date</label>
-            <input type="date" id="exportEnd" class="form-control" required>
+            <input type="date" id="exportEnd" class="form-control" onchange="renderClockInReportPreview()" required>
           </div>
         </div>
 
@@ -390,6 +394,86 @@
           </button>
         </div>
       </form>
+
+      <!-- EMPLOYEE CLOCK-IN TIMES REPORT PANEL (MATRIX: DATES AS COLUMNS) -->
+      <div class="clockin-report-panel" id="clockInReportPanel">
+        <div class="clockin-report-header">
+          <div>
+            <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+              <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--sadv-blue); margin: 0;">
+                🕒 Employee Clock-In Times Report
+              </h3>
+              <span id="clockInReportCountBadge" class="badge badge-info">0 Employees &bull; 0 Clock-Ins</span>
+            </div>
+            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">
+              Matrix overview of actual employee clock-in times across selected dates (clock-in times only &mdash; excludes clock-out times). Uses the Employee, Start Date, and End Date filters above.
+            </p>
+          </div>
+        </div>
+
+        <div class="clockin-report-controls">
+          <div class="form-group" style="margin-bottom: 0; min-width: 240px; flex: 1; max-width: 340px;">
+            <label class="form-label" for="clockInSortBy">Arrange / Sort By</label>
+            <select id="clockInSortBy" class="form-control" onchange="renderClockInReportPreview()" style="padding: 0.55rem 0.85rem; font-size: 0.85rem;">
+              <option value="name_asc">Employee Name (A &rarr; Z)</option>
+              <option value="name_desc">Employee Name (Z &rarr; A)</option>
+              <option value="time_asc">Clock-In Time (Earliest First)</option>
+              <option value="time_desc">Clock-In Time (Latest First)</option>
+              <option value="date_asc">Date Columns (Oldest &rarr; Newest)</option>
+              <option value="date_desc">Date Columns (Newest &rarr; Oldest)</option>
+              <option value="late_first">Late Arrivals First</option>
+              <option value="ontime_first">On-Time Arrivals First</option>
+            </select>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-end;">
+            <button type="button" onclick="handleClockInReportExport('pdf')" class="btn btn-primary btn-sm" id="btnExportClockInPdf" style="padding: 0.6rem 1.1rem; font-size: 0.82rem;">
+              📄 Clock-In PDF
+            </button>
+            <button type="button" onclick="handleClockInReportExport('xlsx')" class="btn btn-excel btn-sm" id="btnExportClockInXlsx" style="padding: 0.6rem 1.1rem; font-size: 0.82rem;">
+              📗 Clock-In Excel (.xlsx)
+            </button>
+          </div>
+        </div>
+
+        <div id="clockInReportAlert" class="alert hidden" role="alert" style="margin-top: 0.75rem; margin-bottom: 0.75rem;"></div>
+
+        <!-- Mini KPI Strip + Legend -->
+        <div class="clockin-kpi-strip" id="clockInKpiStrip">
+          <div class="clockin-kpi-item">
+            <span class="clockin-kpi-label">Employees</span>
+            <span class="clockin-kpi-val" id="ciKpiEmployees">0</span>
+          </div>
+          <div class="clockin-kpi-item">
+            <span class="clockin-kpi-label">Total Clock-Ins</span>
+            <span class="clockin-kpi-val" id="ciKpiTotal" style="color: var(--sadv-blue);">0</span>
+          </div>
+          <div class="clockin-kpi-item">
+            <span class="clockin-kpi-label">On Time (&le; 08:00)</span>
+            <span class="clockin-kpi-val" id="ciKpiOnTime" style="color: #059669;">0</span>
+          </div>
+          <div class="clockin-kpi-item">
+            <span class="clockin-kpi-label">Late (&gt; 08:00)</span>
+            <span class="clockin-kpi-val" id="ciKpiLate" style="color: #dc2626;">0</span>
+          </div>
+          <div class="clockin-legend">
+            <span class="ci-legend-pill ci-ontime">&#9679; On Time (&le; 08:00)</span>
+            <span class="ci-legend-pill ci-late">&#9679; Late (&gt; 08:00)</span>
+            <span class="ci-legend-pill ci-empty">-- No Clock-In</span>
+          </div>
+        </div>
+
+        <!-- Live Preview Matrix Table -->
+        <div class="clockin-matrix-scroll" id="clockInMatrixWrapper">
+          <table class="clockin-matrix-table" id="clockInMatrixTable">
+            <thead id="clockInMatrixHead"></thead>
+            <tbody id="clockInMatrixBody">
+              <tr><td class="text-center text-muted" style="padding: 1.5rem;">Select a date range to preview clock-in times.</td></tr>
+            </tbody>
+            <tfoot id="clockInMatrixFoot"></tfoot>
+          </table>
+        </div>
+      </div>
     </section>
 
   </main>

@@ -79,6 +79,7 @@ async function loadAdminDashboard() {
       applyAdminWeeklyFilters();
       applyAdminMonthlyFilters();
       updateAdminAttendanceButtonStates();
+      renderClockInReportPreview();
     } else {
       alert("Error loading dashboard data: " + res.message);
     }
@@ -105,6 +106,10 @@ function switchAdminTab(tabName) {
       if (content) content.classList.add("hidden");
     }
   });
+
+  if (tabName === "exportTab") {
+    renderClockInReportPreview();
+  }
 }
 
 /* ==========================================================================
@@ -130,6 +135,7 @@ function updateAdminAttendanceButtonStates() {
   const btnIn = document.getElementById("btnAdminClockIn");
   const btnOut = document.getElementById("btnAdminClockOut");
   const hint = document.getElementById("adminClockStatusHint");
+  const inBadge = document.getElementById("adminClockInBadge");
   if (!btnIn || !btnOut || !currentSession || !currentSession.user) return;
 
   const todayStr = new Date().toISOString().split("T")[0];
@@ -138,6 +144,7 @@ function updateAdminAttendanceButtonStates() {
   let hasClockedIn = false;
   let hasClockedOut = false;
   let inTime = "";
+  let floorInTime = "";
   let outTime = "";
 
   (CACHED_SUMMARIES_ARRAY || []).forEach(s => {
@@ -145,6 +152,7 @@ function updateAdminAttendanceButtonStates() {
       if (s.clockIn && s.clockIn !== "--") {
         hasClockedIn = true;
         inTime = s.clockIn;
+        floorInTime = (s.floorIn && s.floorIn !== "--") ? calculateFloorClockInTime(s.clockIn) : "";
       }
       if (s.clockOut && s.clockOut !== "--") {
         hasClockedOut = true;
@@ -165,24 +173,35 @@ function updateAdminAttendanceButtonStates() {
     }
   });
 
+  const resolvedFloorIn = inTime ? calculateFloorClockInTime(inTime) : (floorInTime || "--");
+
   if (hasClockedOut) {
     btnIn.disabled = true;
-    btnIn.title = "Shift completed today";
+    btnIn.title = `Shift completed today (Logged: ${inTime || "--"})`;
     btnOut.disabled = true;
     btnOut.title = "Shift completed today";
-    if (hint) hint.innerText = `Daily shift completed for today (${outTime || "--"}).`;
+    if (inBadge) {
+      inBadge.innerText = `✓ In: ${inTime || "--"}`;
+      inBadge.classList.remove("hidden");
+    }
+    if (hint) hint.innerText = `Daily shift completed for today (Floor In: ${resolvedFloorIn}, Out: ${outTime || "--"}).`;
   } else if (hasClockedIn) {
     btnIn.disabled = true;
-    btnIn.title = "Already clocked in today";
+    btnIn.title = `Already clocked in at ${inTime || "--"} (Floor: ${resolvedFloorIn})`;
     btnOut.disabled = false;
     btnOut.title = "Clock out and conclude daily shift";
-    if (hint) hint.innerText = `Active shift in progress since ${inTime || "--"}. Ready to clock out.`;
+    if (inBadge) {
+      inBadge.innerText = `✓ Logged ${inTime || resolvedFloorIn}`;
+      inBadge.classList.remove("hidden");
+    }
+    if (hint) hint.innerText = `Active shift since ${resolvedFloorIn}. Ready to clock out.`;
   } else {
     btnIn.disabled = false;
     btnIn.title = "Clock in for morning shift";
     btnOut.disabled = true;
     btnOut.title = "You cannot clock out until you have clocked in for today";
-    if (hint) hint.innerText = "Clock in first to enable clock out";
+    if (inBadge) inBadge.classList.add("hidden");
+    if (hint) hint.innerText = "Clock in first to enable clock out (08:00 AM floor if early)";
   }
 }
 
@@ -499,6 +518,13 @@ async function deleteDailySummary(summaryId, dateStr, email) {
     showLoader(false);
 
     if (res.status === "success") {
+      // Immediately reflect status change in cached state and leave badges
+      CACHED_LEAVE_ARRAY = (CACHED_LEAVE_ARRAY || []).map(r =>
+        String(r.reqId).trim() === String(reqId).trim() ? { ...r, status: newStatus } : r
+      );
+      updateAdminLeaveBadge(CACHED_LEAVE_ARRAY);
+      renderLeaveRequestsTable(CACHED_LEAVE_ARRAY);
+
       alert(res.message);
       loadAdminDashboard();
     } else {
@@ -640,14 +666,28 @@ function renderMonthlyTable(monthlyData) {
    ========================================================================== */
 
 function updateAdminLeaveBadge(requests) {
-  const badge = document.getElementById("adminLeaveBadge");
-  if (!badge) return;
-  const pendingCount = (requests || []).filter(r => r.status === "Pending").length;
-  if (pendingCount > 0) {
-    badge.innerText = pendingCount;
-    badge.classList.remove("hidden");
-  } else {
-    badge.classList.add("hidden");
+  const tabBadge = document.getElementById("adminLeaveBadge");
+  const headerBadge = document.getElementById("adminLeaveHeaderBadge");
+  const pendingCount = (requests || []).filter(r => String(r.status || "").trim() === "Pending").length;
+
+  if (tabBadge) {
+    if (pendingCount > 0) {
+      tabBadge.innerText = pendingCount;
+      tabBadge.classList.remove("hidden");
+    } else {
+      tabBadge.innerText = "0";
+      tabBadge.classList.add("hidden");
+    }
+  }
+
+  if (headerBadge) {
+    if (pendingCount > 0) {
+      headerBadge.innerText = `${pendingCount} Pending`;
+      headerBadge.className = "badge badge-warning";
+    } else {
+      headerBadge.innerText = "All Reviewed";
+      headerBadge.className = "badge badge-success";
+    }
   }
 }
 
@@ -706,6 +746,13 @@ async function handleLeaveAction(reqId, newStatus) {
     showLoader(false);
 
     if (res.status === "success") {
+      // Immediately reflect status change in cached state and leave badges
+      CACHED_LEAVE_ARRAY = (CACHED_LEAVE_ARRAY || []).map(r =>
+        String(r.reqId).trim() === String(reqId).trim() ? { ...r, status: newStatus } : r
+      );
+      updateAdminLeaveBadge(CACHED_LEAVE_ARRAY);
+      renderLeaveRequestsTable(CACHED_LEAVE_ARRAY);
+
       alert(res.message);
       loadAdminDashboard();
     } else {
@@ -837,10 +884,11 @@ function populateExportDropdown(employees) {
   const select = document.getElementById("exportEmail");
   if (!select) return;
 
+  const previousValue = select.value;
   select.innerHTML = "";
   const optAll = document.createElement("option");
   optAll.value = "ALL";
-  optAll.text = "All Registered Employees (ZIP Archive Only)";
+  optAll.text = "All Employees (Bulk ZIP & Clock-In Report)";
   select.appendChild(optAll);
 
   employees.forEach(emp => {
@@ -849,6 +897,10 @@ function populateExportDropdown(employees) {
     opt.text = `${emp.firstName} ${emp.lastName} (${emp.email})`;
     select.appendChild(opt);
   });
+
+  if (previousValue && Array.from(select.options).some(o => o.value === previousValue)) {
+    select.value = previousValue;
+  }
 }
 
 async function handleExport(format) {
@@ -923,6 +975,428 @@ async function requestZipExport(format = 'pdf') {
   } catch (err) {
     showLoader(false);
     showAlert("exportAlert", "ZIP Export Error: " + err.message, "danger");
+  }
+}
+
+/* ==========================================================================
+   EMPLOYEE CLOCK-IN TIMES REPORT (LIVE PREVIEW MATRIX & PDF/XLSX EXPORTS)
+   ========================================================================== */
+
+function parseClockInTimeClient(timeStr) {
+  if (!timeStr || timeStr === "--" || timeStr === "N/A") return null;
+  const cleanStr = String(timeStr).trim().toUpperCase();
+  const isPM = cleanStr.includes("PM");
+  const isAM = cleanStr.includes("AM");
+  const matches = cleanStr.match(/\d+/g);
+  if (!matches || matches.length < 2) return null;
+
+  let hours = parseInt(matches[0], 10);
+  const minutes = parseInt(matches[1], 10);
+  if (isNaN(hours) || isNaN(minutes)) return null;
+  if (isPM && hours < 12) hours += 12;
+  if (isAM && hours === 12) hours = 0;
+
+  const displayTime = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  const mins = hours * 60 + minutes;
+  const isLate = mins > 480;
+  const lateMins = isLate ? mins - 480 : 0;
+  const floorTime = calculateFloorClockInTime(timeStr);
+
+  return {
+    rawTime: String(timeStr).trim(),
+    displayTime,
+    mins,
+    floorTime,
+    isLate,
+    lateMins
+  };
+}
+
+function formatLateDurationClient(lateMins) {
+  if (lateMins <= 0) return "On Time";
+  const hrs = Math.floor(lateMins / 60);
+  const mins = lateMins % 60;
+  if (hrs === 0) return `Late by ${mins} min${mins === 1 ? "" : "s"}`;
+  if (mins === 0) return `Late by ${hrs} hr${hrs === 1 ? "" : "s"}`;
+  return `Late by ${hrs} hr${hrs === 1 ? "" : "s"} ${mins} min${mins === 1 ? "" : "s"}`;
+}
+
+function escapeHtmlClient(str) {
+  return String(str == null ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function parseIsoDateClient(isoStr) {
+  const parts = String(isoStr || "").trim().split("-");
+  if (parts.length !== 3) return null;
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  const d = parseInt(parts[2], 10);
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return null;
+  return new Date(y, m - 1, d, 12, 0, 0);
+}
+
+function buildClientClockInMatrix(scopeEmail, startDateStr, endDateStr, sortBy) {
+  const startDt = parseIsoDateClient(startDateStr);
+  const endDt = parseIsoDateClient(endDateStr);
+  if (!startDt || !endDt || startDt > endDt) {
+    return null;
+  }
+
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const dateColumns = [];
+  const dateSet = {};
+  const cursor = new Date(startDt.getTime());
+  let guard = 0;
+
+  while (cursor <= endDt && guard < 366) {
+    const y = cursor.getFullYear();
+    const m = String(cursor.getMonth() + 1).padStart(2, "0");
+    const d = String(cursor.getDate()).padStart(2, "0");
+    const iso = `${y}-${m}-${d}`;
+    const shortLabel = `${d} ${months[cursor.getMonth()]}`;
+    const dayShort = days[cursor.getDay()];
+    dateColumns.push({
+      iso,
+      label: `${shortLabel} (${dayShort})`,
+      shortLabel,
+      dayShort
+    });
+    dateSet[iso] = true;
+    cursor.setDate(cursor.getDate() + 1);
+    guard++;
+  }
+
+  const targetScope = String(scopeEmail || "ALL").trim();
+  const isAll = targetScope.toUpperCase() === "ALL";
+  const targetEmailLower = targetScope.toLowerCase();
+
+  const employeesMap = {};
+  (CACHED_EMPLOYEES_ARRAY || []).forEach(emp => {
+    const uEmail = String(emp.email || "").trim().toLowerCase();
+    if (!uEmail) return;
+    if (!isAll && uEmail !== targetEmailLower) return;
+    if (isAll && String(emp.accountStanding || "").trim() === "Blocked") return;
+    employeesMap[uEmail] = {
+      email: uEmail,
+      firstName: emp.firstName || "",
+      lastName: emp.lastName || "",
+      fullName: `${emp.firstName || ""} ${emp.lastName || ""}`.trim() || uEmail,
+      clockIns: {}
+    };
+  });
+
+  function ensureEmployee(empEmail, fName, lName) {
+    if (!employeesMap[empEmail]) {
+      employeesMap[empEmail] = {
+        email: empEmail,
+        firstName: fName || "",
+        lastName: lName || "",
+        fullName: `${fName || ""} ${lName || ""}`.trim() || empEmail,
+        clockIns: {}
+      };
+    }
+    return employeesMap[empEmail];
+  }
+
+  // 1. Merge Clock In records from Activity_Logs (strictly Clock In only)
+  (CACHED_LOGS_ARRAY || []).forEach(log => {
+    if (String(log.action || "").trim() !== "Clock In") return;
+    const lDate = String(log.date || "").trim();
+    if (!dateSet[lDate]) return;
+    const lEmail = String(log.email || "").trim().toLowerCase();
+    if (!lEmail) return;
+    if (!isAll && lEmail !== targetEmailLower) return;
+
+    const parsed = parseClockInTimeClient(log.time);
+    if (!parsed) return;
+    parsed.edited = !!(log.editedBy && String(log.editedBy).trim() !== "" && String(log.editedBy).trim() !== "System Automation");
+
+    const emp = ensureEmployee(lEmail, log.firstName, log.lastName);
+    const existing = emp.clockIns[lDate];
+    if (!existing || (parsed.edited && !existing.edited) || (parsed.edited === existing.edited && parsed.mins < existing.mins)) {
+      emp.clockIns[lDate] = parsed;
+    }
+  });
+
+  // 2. Merge Clock In records from Daily_Summaries (respects admin edits; never includes Clock Out)
+  (CACHED_SUMMARIES_ARRAY || []).forEach(sum => {
+    const sDate = String(sum.date || "").trim();
+    if (!dateSet[sDate]) return;
+    const sEmail = String(sum.email || "").trim().toLowerCase();
+    if (!sEmail) return;
+    if (!isAll && sEmail !== targetEmailLower) return;
+
+    const parsed = parseClockInTimeClient(sum.clockIn);
+    if (!parsed) return;
+
+    const emp = ensureEmployee(sEmail, sum.firstName, sum.lastName);
+    const existing = emp.clockIns[sDate];
+    parsed.edited = existing ? existing.edited : false;
+    emp.clockIns[sDate] = parsed;
+  });
+
+  const activeSort = sortBy || "name_asc";
+  if (activeSort === "date_desc") {
+    dateColumns.reverse();
+  }
+
+  const rows = Object.values(employeesMap).map(emp => {
+    let daysClockedIn = 0;
+    let onTimeCount = 0;
+    let lateCount = 0;
+    let earliestMins = null;
+    let latestMins = null;
+
+    dateColumns.forEach(dc => {
+      const rec = emp.clockIns[dc.iso];
+      if (rec) {
+        daysClockedIn++;
+        if (rec.isLate) lateCount++;
+        else onTimeCount++;
+        if (earliestMins === null || rec.mins < earliestMins) earliestMins = rec.mins;
+        if (latestMins === null || rec.mins > latestMins) latestMins = rec.mins;
+      }
+    });
+
+    return { ...emp, daysClockedIn, onTimeCount, lateCount, earliestMins, latestMins };
+  });
+
+  rows.sort((a, b) => {
+    switch (activeSort) {
+      case "name_desc":
+        return b.fullName.localeCompare(a.fullName);
+      case "time_asc": {
+        const av = a.earliestMins === null ? 99999 : a.earliestMins;
+        const bv = b.earliestMins === null ? 99999 : b.earliestMins;
+        return av !== bv ? av - bv : a.fullName.localeCompare(b.fullName);
+      }
+      case "time_desc": {
+        const av = a.latestMins === null ? -1 : a.latestMins;
+        const bv = b.latestMins === null ? -1 : b.latestMins;
+        return av !== bv ? bv - av : a.fullName.localeCompare(b.fullName);
+      }
+      case "late_first": {
+        if (b.lateCount !== a.lateCount) return b.lateCount - a.lateCount;
+        const av = a.latestMins === null ? -1 : a.latestMins;
+        const bv = b.latestMins === null ? -1 : b.latestMins;
+        return av !== bv ? bv - av : a.fullName.localeCompare(b.fullName);
+      }
+      case "ontime_first": {
+        if (b.onTimeCount !== a.onTimeCount) return b.onTimeCount - a.onTimeCount;
+        if (a.lateCount !== b.lateCount) return a.lateCount - b.lateCount;
+        const av = a.earliestMins === null ? 99999 : a.earliestMins;
+        const bv = b.earliestMins === null ? 99999 : b.earliestMins;
+        return av !== bv ? av - bv : a.fullName.localeCompare(b.fullName);
+      }
+      case "name_asc":
+      case "date_asc":
+      case "date_desc":
+      default:
+        return a.fullName.localeCompare(b.fullName);
+    }
+  });
+
+  const dailyTotals = {};
+  dateColumns.forEach(dc => { dailyTotals[dc.iso] = 0; });
+
+  let totalClockIns = 0;
+  let onTimeCount = 0;
+  let lateCount = 0;
+
+  rows.forEach(emp => {
+    totalClockIns += emp.daysClockedIn;
+    onTimeCount += emp.onTimeCount;
+    lateCount += emp.lateCount;
+    dateColumns.forEach(dc => {
+      if (emp.clockIns[dc.iso]) dailyTotals[dc.iso]++;
+    });
+  });
+
+  return {
+    dateColumns,
+    rows,
+    dailyTotals,
+    sortBy: activeSort,
+    kpis: {
+      employeesCount: rows.length,
+      totalDays: dateColumns.length,
+      totalClockIns,
+      onTimeCount,
+      lateCount
+    }
+  };
+}
+
+function toggleClockInHeaderSort(columnType) {
+  const sortSelect = document.getElementById("clockInSortBy");
+  if (!sortSelect) return;
+  const current = sortSelect.value;
+
+  if (columnType === "employee") {
+    sortSelect.value = current === "name_asc" ? "name_desc" : "name_asc";
+  } else if (columnType === "date") {
+    sortSelect.value = current === "date_desc" ? "date_asc" : "date_desc";
+  }
+  renderClockInReportPreview();
+}
+
+function renderClockInReportPreview() {
+  const emailEl = document.getElementById("exportEmail");
+  const startEl = document.getElementById("exportStart");
+  const endEl = document.getElementById("exportEnd");
+  const sortEl = document.getElementById("clockInSortBy");
+  const thead = document.getElementById("clockInMatrixHead");
+  const tbody = document.getElementById("clockInMatrixBody");
+  const tfoot = document.getElementById("clockInMatrixFoot");
+  const countBadge = document.getElementById("clockInReportCountBadge");
+
+  if (!thead || !tbody || !tfoot) return;
+
+  const email = emailEl ? emailEl.value : "ALL";
+  const startDate = startEl ? startEl.value : "";
+  const endDate = endEl ? endEl.value : "";
+  const sortBy = sortEl ? sortEl.value : "name_asc";
+
+  const setKpis = (emps, tot, onT, late) => {
+    const e1 = document.getElementById("ciKpiEmployees");
+    const e2 = document.getElementById("ciKpiTotal");
+    const e3 = document.getElementById("ciKpiOnTime");
+    const e4 = document.getElementById("ciKpiLate");
+    if (e1) e1.innerText = emps;
+    if (e2) e2.innerText = tot;
+    if (e3) e3.innerText = onT;
+    if (e4) e4.innerText = late;
+    if (countBadge) {
+      countBadge.innerText = `${emps} Employee${emps === 1 ? "" : "s"} • ${tot} Clock-In${tot === 1 ? "" : "s"}`;
+    }
+  };
+
+  if (!startDate || !endDate) {
+    thead.innerHTML = "";
+    tfoot.innerHTML = "";
+    tbody.innerHTML = `<tr><td class="text-center text-muted" style="padding: 1.5rem;">Select both Start Date and End Date to preview clock-in times.</td></tr>`;
+    setKpis(0, 0, 0, 0);
+    return;
+  }
+
+  if (parseIsoDateClient(startDate) > parseIsoDateClient(endDate)) {
+    thead.innerHTML = "";
+    tfoot.innerHTML = "";
+    tbody.innerHTML = `<tr><td class="text-center" style="padding: 1.5rem; color: var(--color-danger); font-weight: 600;">Start Date cannot be after End Date.</td></tr>`;
+    setKpis(0, 0, 0, 0);
+    return;
+  }
+
+  const matrix = buildClientClockInMatrix(email, startDate, endDate, sortBy);
+  if (!matrix) return;
+
+  setKpis(matrix.kpis.employeesCount, matrix.kpis.totalClockIns, matrix.kpis.onTimeCount, matrix.kpis.lateCount);
+
+  const empSortIndicator = sortBy === "name_asc" ? " ▲" : (sortBy === "name_desc" ? " ▼" : " ⇅");
+  const dateSortIndicator = sortBy === "date_desc" ? " ▼" : (sortBy === "date_asc" ? " ▲" : " ⇅");
+
+  // Header row
+  const dateHeaderCells = matrix.dateColumns.map(dc => `
+    <th class="ci-sortable" onclick="toggleClockInHeaderSort('date')" title="Click to toggle Date column order (Oldest ↔ Newest)">
+      <div>${escapeHtmlClient(dc.shortLabel)} <span style="opacity:0.75;font-size:0.65rem;">${dateSortIndicator}</span></div>
+      <div style="font-weight: 500; opacity: 0.85; font-size: 0.66rem;">(${escapeHtmlClient(dc.dayShort)})</div>
+    </th>
+  `).join("");
+
+  thead.innerHTML = `
+    <tr>
+      <th class="ci-sticky-num">#</th>
+      <th class="ci-sticky-emp ci-sortable" onclick="toggleClockInHeaderSort('employee')" title="Click to toggle Employee Name sort (A → Z / Z → A)">
+        Employee <span style="opacity:0.85;">${empSortIndicator}</span>
+      </th>
+      ${dateHeaderCells}
+      <th style="background: #033566;">Days</th>
+    </tr>
+  `;
+
+  // Body rows
+  if (matrix.rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${matrix.dateColumns.length + 3}" class="text-center text-muted" style="padding: 1.75rem;">No employees found for the selected filter criteria.</td></tr>`;
+  } else {
+    tbody.innerHTML = matrix.rows.map((emp, idx) => {
+      const cellsHtml = matrix.dateColumns.map(dc => {
+        const rec = emp.clockIns[dc.iso];
+        if (!rec) {
+          return `<td class="ci-cell-empty" title="${escapeHtmlClient(emp.fullName)} — ${escapeHtmlClient(dc.label)}: No clock-in recorded">--</td>`;
+        }
+        const statusText = rec.isLate ? formatLateDurationClient(rec.lateMins) : "On Time (≤ 08:00)";
+        const tooltip = `${emp.fullName} (${dc.label})\nActual Clock-In: ${rec.rawTime}\nFloor Time: ${rec.floorTime}\nStatus: ${statusText}${rec.edited ? "\n(Admin Edited)" : ""}`;
+        const cellClass = rec.isLate ? "ci-cell-late" : "ci-cell-ontime";
+        return `<td class="${cellClass}" title="${escapeHtmlClient(tooltip)}">${escapeHtmlClient(rec.displayTime)}</td>`;
+      }).join("");
+
+      return `
+        <tr>
+          <td class="ci-sticky-num">${idx + 1}</td>
+          <td class="ci-sticky-emp">
+            <strong style="display: block; color: var(--text-primary); font-size: 0.8rem;">${escapeHtmlClient(emp.fullName)}</strong>
+            <span class="text-muted" style="font-size: 0.7rem;">${escapeHtmlClient(emp.email)}</span>
+          </td>
+          ${cellsHtml}
+          <td class="ci-cell-days">${emp.daysClockedIn} / ${matrix.kpis.totalDays}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  // Footer row: Daily Clock-In Totals
+  const footerDateCells = matrix.dateColumns.map(dc => `
+    <td title="Total clock-ins on ${escapeHtmlClient(dc.label)}">${matrix.dailyTotals[dc.iso] || 0}</td>
+  `).join("");
+
+  tfoot.innerHTML = `
+    <tr>
+      <td colspan="2" class="ci-sticky-footer">DAILY CLOCK-IN TOTALS</td>
+      ${footerDateCells}
+      <td title="Grand total clock-ins in selected range">${matrix.kpis.totalClockIns}</td>
+    </tr>
+  `;
+}
+
+async function handleClockInReportExport(format) {
+  hideAlert("clockInReportAlert");
+  const email = document.getElementById("exportEmail").value || "ALL";
+  const startDate = document.getElementById("exportStart").value;
+  const endDate = document.getElementById("exportEnd").value;
+  const sortBy = document.getElementById("clockInSortBy").value || "name_asc";
+
+  if (!startDate || !endDate) {
+    showAlert("clockInReportAlert", "Please specify both Start Date and End Date.", "danger");
+    return;
+  }
+
+  if (parseIsoDateClient(startDate) > parseIsoDateClient(endDate)) {
+    showAlert("clockInReportAlert", "Start Date cannot be after End Date.", "danger");
+    return;
+  }
+
+  const label = format === "xlsx" ? "Excel (.xlsx)" : "PDF";
+  showLoader(true, `Generating SADV Employee Clock-In Times Report (${label})...`);
+
+  try {
+    const res = await callApi("exportClockInReport", { email, startDate, endDate, sortBy, format });
+    showLoader(false);
+
+    if (res.status === "success") {
+      triggerNativeDownload(res.base64, res.mimeType, res.filename);
+      showAlert("clockInReportAlert", `Employee Clock-In Times Report (${label}) downloaded successfully!`, "success");
+    } else {
+      showAlert("clockInReportAlert", res.message || `Failed to generate Clock-In ${label} report.`, "danger");
+    }
+  } catch (err) {
+    showLoader(false);
+    showAlert("clockInReportAlert", "Clock-In Export Error: " + err.message, "danger");
   }
 }
 

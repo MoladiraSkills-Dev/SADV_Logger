@@ -138,3 +138,280 @@
   padding: 2rem;
   box-shadow: var(--shadow-sm);
 }
+
+/* Red Circular Leave Notification Badge on Tab */
+.notif-badge-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background-color: #ef4444;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
+}
+
+.tab-btn.active .notif-badge-circle {
+  background-color: #ef4444;
+  color: #ffffff;
+  border: 1.5px solid #ffffff;
+}
+
+/* Admin Self Clock-In Logged Badge */
+.admin-logged-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  font-family: var(--font-mono);
+}
+
+/* Excel Download Button */
+.btn-excel {
+  background: linear-gradient(135deg, #107c41 0%, #16a34a 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(16, 124, 65, 0.28);
+}
+
+.btn-excel:hover {
+  background: linear-gradient(135deg, #0d6534 0%, #15803d 100%);
+  box-shadow: 0 6px 16px rgba(16, 124, 65, 0.38);
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   EMPLOYEE CLOCK-IN TIMES REPORT PANEL (MATRIX LAYOUT)
+   ========================================================================== */
+
+.clockin-report-panel {
+  margin-top: 2rem;
+  padding-top: 1.75rem;
+  border-top: 2px dashed var(--border-color);
+}
+
+.clockin-report-header {
+  margin-bottom: 1rem;
+}
+
+.clockin-report-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  background: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+  margin-bottom: 1rem;
+}
+
+.clockin-kpi-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.clockin-kpi-item {
+  background: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.85rem;
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.clockin-kpi-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.clockin-kpi-val {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.clockin-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
+}
+
+.ci-legend-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.22rem 0.6rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+}
+
+.ci-legend-pill.ci-ontime {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #a7f3d0;
+}
+
+.ci-legend-pill.ci-late {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.ci-legend-pill.ci-empty {
+  background: #f8fafc;
+  color: #64748b;
+  border-color: #e2e8f0;
+}
+
+.clockin-matrix-scroll {
+  overflow: auto;
+  max-height: 460px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+}
+
+.clockin-matrix-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+}
+
+.clockin-matrix-table th,
+.clockin-matrix-table td {
+  padding: 0.55rem 0.65rem;
+  border-right: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.clockin-matrix-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--sadv-blue);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.clockin-matrix-table th.ci-sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.clockin-matrix-table th.ci-sortable:hover {
+  background: #033f7a;
+}
+
+.clockin-matrix-table th.ci-sticky-num,
+.clockin-matrix-table td.ci-sticky-num {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 40px;
+  width: 40px;
+}
+
+.clockin-matrix-table thead th.ci-sticky-num {
+  z-index: 5;
+}
+
+.clockin-matrix-table th.ci-sticky-emp,
+.clockin-matrix-table td.ci-sticky-emp {
+  position: sticky;
+  left: 40px;
+  z-index: 2;
+  text-align: left;
+  min-width: 195px;
+  max-width: 240px;
+  box-shadow: 2px 0 6px rgba(15, 23, 42, 0.05);
+}
+
+.clockin-matrix-table thead th.ci-sticky-emp {
+  z-index: 5;
+}
+
+.clockin-matrix-table td.ci-sticky-num {
+  background: #f8fafc;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.clockin-matrix-table td.ci-sticky-emp {
+  background: #ffffff;
+}
+
+.clockin-matrix-table tbody tr:hover td.ci-sticky-emp {
+  background: #f8fafc;
+}
+
+.ci-cell-ontime {
+  background-color: #ecfdf5;
+  color: #065f46;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  cursor: help;
+}
+
+.ci-cell-late {
+  background-color: #fef2f2;
+  color: #991b1b;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  cursor: help;
+}
+
+.ci-cell-empty {
+  color: #94a3b8;
+  background-color: #ffffff;
+}
+
+.ci-cell-days {
+  font-weight: 800;
+  color: var(--sadv-blue);
+  background-color: #f0f7ff;
+  font-family: var(--font-mono);
+}
+
+.clockin-matrix-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: #e0eeff !important;
+  color: var(--sadv-blue) !important;
+  font-weight: 800;
+  border-top: 2px solid var(--sadv-blue);
+  font-family: var(--font-mono);
+}
+
+.clockin-matrix-table tfoot td.ci-sticky-footer {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  text-align: left;
+  font-family: var(--font-sans);
+}
